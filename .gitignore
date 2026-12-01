@@ -113,3 +113,5 @@ extern
 *.qmod
 !qpm.json
 !qpm.shared.json
+!qpm2.json
+!qpm2.shared.json

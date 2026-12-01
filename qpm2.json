@@ -1,0 +1,37 @@
+{
+  "configVersion": "2.0.0",
+  "id": "reflectcpp",
+  "version": "0.25.0",
+  "additionalData": {
+    "description": "",
+    "license": "",
+    "url": "https://github.com/kodenamekrak/reflectcpp-qpm"
+  },
+  "workspace": {
+    "scripts": {
+      "build": [
+        "pwsh build.ps1"
+      ],
+      "qmod": [
+        "qpm qmod zip"
+      ]
+    },
+    "outBinaries": [
+      "build/libreflectcpp.so"
+    ],
+    "toolchainOut": "toolchain.json"
+  },
+  "qmod": {
+    "id": "reflectcpp",
+    "template": "mod.template.json",
+    "output": null,
+    "searchDirs": [
+      "build"
+    ],
+    "includeFiles": []
+  },
+  "dependencies": {},
+  "devDependencies": {},
+  "dependenciesDirectory": "extern",
+  "sharedDirectory": "include"
+}

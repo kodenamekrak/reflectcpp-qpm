@@ -1,0 +1,42 @@
+{
+  "$schema": "https://raw.githubusercontent.com/QuestPackageManager/QPM.Package/refs/heads/main/qpm.shared.schema.json",
+  "config": {
+    "configVersion": "2.0.0",
+    "id": "reflectcpp",
+    "version": "0.25.0",
+    "additionalData": {
+      "description": "",
+      "author": "",
+      "license": "",
+      "url": "https://github.com/kodenamekrak/reflectcpp-qpm"
+    },
+    "workspace": {
+      "scripts": {
+        "build": [
+          "pwsh build.ps1"
+        ],
+        "qmod": [
+          "qpm qmod zip"
+        ]
+      },
+      "outBinaries": [
+        "build/libreflectcpp.so"
+      ],
+      "toolchainOut": "toolchain.json"
+    },
+    "qmod": {
+      "template": "mod.template.json",
+      "searchDirs": [
+        "build"
+      ],
+      "includeFiles": [],
+      "id": "reflectcpp"
+    },
+    "dependencies": {},
+    "devDependencies": {},
+    "dependenciesDirectory": "extern",
+    "sharedDirectory": "include"
+  },
+  "restoredDependencies": {},
+  "env": {}
+}

@@ -187,6 +187,11 @@ endif()
 if (REFLECTCPP_BUILD_SHARED)
     add_library(reflectcpp SHARED)
     set_target_properties(reflectcpp PROPERTIES SOVERSION ${PROJECT_VERSION})
+    if (ANDROID)
+        # Keep the static C++ runtime out of the exported symbols; the bundled
+        # format libraries stay exported because the public headers call them
+        target_link_options(reflectcpp PRIVATE "-Wl,--exclude-libs,libc++_static.a:libc++abi.a:libunwind.a")
+    endif()
 else()
     add_library(reflectcpp STATIC)
 endif()

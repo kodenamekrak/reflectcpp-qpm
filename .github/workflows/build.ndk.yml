@@ -15,8 +15,8 @@ on:
       - '**.yml'
       - '!.github/workflows/build-ndk.yml'
       - '**.json'
-      - '!qpm.json'
-      - '!qpm.shared.json'
+      - '!qpm2.json'
+      - '!qpm2.shared.json'
       - '!mod.template.json'
       - '**.txt'
       - '!CMakeLists.txt'
@@ -42,13 +42,11 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-    - uses: actions/checkout@v2
+    - uses: actions/checkout@v7
       name: Checkout
       with:
         submodules: true
         lfs: true
-
-    - uses: seanmiddleditch/gha-setup-ninja@v3
 
     - name: Create ndkpath.txt
       run: |
@@ -65,17 +63,16 @@ jobs:
 
     - name: Setup qpm
       if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-      uses: Fernthedev/qpm-action@v1
+      uses: Fernthedev/qpm-action@v2
       with:
         workflow_token: ${{ secrets.GITHUB_TOKEN }}
         restore: true
         cache: false
-        publish: false
 
       # if we have a tag, we are making a qpm release
     - name: Setup qpm for release
       if: startsWith(github.ref, 'refs/tags/v')
-      uses: Fernthedev/qpm-action@v1
+      uses: Fernthedev/qpm-action@v2
       with:
         workflow_token: ${{ secrets.GITHUB_TOKEN }}
         restore: true
@@ -87,14 +84,10 @@ jobs:
         version: ${{ steps.version.outputs.VERSION }}
         tag: ${{ steps.version.outputs.TAG }}
 
-        qpm_release_bin: true
-        qpm_debug_bin: true
-        qpm_qmod: ${{ env.qmod_name }}.qmod
-
     - name: Build & Create Qmod
       run: |
         cd ${GITHUB_WORKSPACE}
-        qpm s qmod
+        qpm2 qmod zip
 
     - name: Get Library Name
       id: libname
@@ -105,14 +98,14 @@ jobs:
         echo "NAME=${files[0]}" >> ${GITHUB_OUTPUT}
 
     - name: Upload artifact
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: ${{ steps.libname.outputs.NAME }}
         path: ./build/${{ steps.libname.outputs.NAME }}
         if-no-files-found: error
 
     - name: Upload qmod artifact
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: ${{env.qmod_name}}.qmod
         path: ./${{ env.qmod_name }}.qmod
@@ -122,7 +115,7 @@ jobs:
     - name: Upload release artifacts
       if: startsWith(github.ref, 'refs/tags/v')
       id: upload_file_release
-      uses: softprops/action-gh-release@v0.1.15
+      uses: softprops/action-gh-release@v3
       with:
         tag_name: ${{ github.event.inputs.version }}
         draft: true
