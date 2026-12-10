@@ -105,30 +105,48 @@ struct Reader {
   template <class T>
   rfl::Result<T> to_basic_type(const InputVarType& _var) const noexcept {
     try {
-      if constexpr (std::is_same<std::remove_cvref_t<T>, std::string>() ||
-                    std::is_same<std::remove_cvref_t<T>, bool>() ||
-                    std::is_floating_point<std::remove_cvref_t<T>>()) {
-        auto result = _var.node_.as<std::remove_cvref_t<T>>();
-        if constexpr (std::is_same<std::remove_cvref_t<T>, std::string>()) {
-          // In case of multi-line YAML literal strings, yaml-cpp may parse an
-          // extra new line which is not there intentionally. This may break
-          // multiple re-serialization checks, for this reason we trim trailing
-          // new-lines here.
-          //
-          // This is only done for literal blocks which doesn't have tags or
-          // anchors
-          if (_var.node_.Tag() == "!" &&
-              yaml_str_[_var.node_.Mark().pos] == '|') {
-            auto last_non_new_line = result.find_last_not_of("\r\n");
-            if (last_non_new_line != std::string::npos) {
-              result = result.substr(0, last_non_new_line + 1);
-            }
+      if (!_var.node_.IsDefined()) {
+        return error("bad conversion");
+      }
+      if constexpr (std::is_same<std::remove_cvref_t<T>, std::string>()) {
+        std::string result;
+        if (_var.node_.IsNull()) {
+          result = "null";
+        } else if (_var.node_.IsScalar()) {
+          result = _var.node_.Scalar();
+        } else {
+          return error("bad conversion");
+        }
+        // In case of multi-line YAML literal strings, yaml-cpp may parse an
+        // extra new line which is not there intentionally. This may break
+        // multiple re-serialization checks, for this reason we trim trailing
+        // new-lines here.
+        //
+        // This is only done for literal blocks which doesn't have tags or
+        // anchors
+        if (_var.node_.Tag() == "!" &&
+            yaml_str_[_var.node_.Mark().pos] == '|') {
+          auto last_non_new_line = result.find_last_not_of("\r\n");
+          if (last_non_new_line != std::string::npos) {
+            result = result.substr(0, last_non_new_line + 1);
           }
         }
         return result;
 
+      } else if constexpr (std::is_same<std::remove_cvref_t<T>, bool>() ||
+                           std::is_floating_point<std::remove_cvref_t<T>>()) {
+        std::remove_cvref_t<T> result{};
+        if (!YAML::convert<std::remove_cvref_t<T>>::decode(_var.node_, result)) {
+          return error("bad conversion");
+        }
+        return result;
+
       } else if constexpr (std::is_integral<std::remove_cvref_t<T>>()) {
-        return static_cast<T>(_var.node_.as<std::remove_cvref_t<int64_t>>());
+        int64_t result{};
+        if (!YAML::convert<int64_t>::decode(_var.node_, result)) {
+          return error("bad conversion");
+        }
+        return static_cast<T>(result);
 
       } else {
         static_assert(rfl::always_false_v<T>, "Unsupported type.");
@@ -184,7 +202,10 @@ struct Reader {
                                    const InputObjectType& _obj) const noexcept {
     for (const auto& p : _obj.node_) {
       try {
-        const auto k = p.first.as<std::string>();
+        if (!p.first.IsScalar() && !p.first.IsNull()) {
+          continue;
+        }
+        const auto k = p.first.IsNull() ? std::string("null") : p.first.Scalar();
         _object_reader.read(std::string_view(k), InputVarType(p.second));
       } catch (std::exception& e) {
         continue;

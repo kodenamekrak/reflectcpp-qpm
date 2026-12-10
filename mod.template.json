@@ -1,6 +1,6 @@
 {
   "_QPVersion": "0.1.1",
-  "name": "${mod_name}",
+  "name": "reflectcpp",
   "id": "${mod_id}",
   "author": "getml",
   "version": "${version}",
@@ -9,7 +9,7 @@
   "modloader": "Scotland2",
   "dependencies": [],
   "modFiles": [],
-  "libraryFiles": ["${binary}"],
+  "libraryFiles": ["libreflectcpp.so"],
   "fileCopies": [],
   "copyExtensions": []
 }

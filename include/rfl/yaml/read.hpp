@@ -8,6 +8,7 @@
 #include <string_view>
 
 #include "../Processors.hpp"
+#include "../common.hpp"
 #include "../internal/no_field_names_v.hpp"
 #include "../internal/wrap_in_rfl_array_t.hpp"
 #include "Parser.hpp"
@@ -35,6 +36,10 @@ auto read(const InputVarType& _var, const std::string& _yaml_str) {
   return Parser<T, ProcessorsType>::read(r, _var);
 }
 
+namespace detail {
+RFL_API Result<YAML::Node> load_yaml(const std::string& _yaml_str) noexcept;
+}  // namespace detail
+
 /// Parses an object from YAML using reflection.
 /// This function reads a YAML string and constructs a C++ object using compile-time reflection.
 /// @tparam T The type to parse into
@@ -43,12 +48,14 @@ auto read(const InputVarType& _var, const std::string& _yaml_str) {
 /// @return Result containing either the parsed object (or array of objects) or an error message
 template <class T, class... Ps>
 Result<internal::wrap_in_rfl_array_t<T>> read(const std::string& _yaml_str) {
-  try {
-    const auto var = InputVarType(YAML::Load(_yaml_str));
-    return read<T, Ps...>(var, _yaml_str);
-  } catch (std::exception& e) {
-    return error(e.what());
-  }
+  return detail::load_yaml(_yaml_str).and_then([&](const YAML::Node& _node) {
+    try {
+      const auto var = InputVarType(_node);
+      return read<T, Ps...>(var, _yaml_str);
+    } catch (std::exception& e) {
+      return Result<internal::wrap_in_rfl_array_t<T>>(error(e.what()));
+    }
+  });
 }
 
 /// Parses an object from YAML using reflection (string_view version).

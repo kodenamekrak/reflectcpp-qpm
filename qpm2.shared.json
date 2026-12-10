@@ -1,0 +1,49 @@
+{
+  "$schema": "https://raw.githubusercontent.com/QuestPackageManager/QPM.Package/refs/heads/main/qpm.shared.schema.json",
+  "config": {
+    "configVersion": "2.0.0",
+    "id": "reflectcpp",
+    "version": "0.25.0",
+    "additionalData": {
+      "description": "A Utility library for parsing various data types",
+      "author": "getml",
+      "license": "MIT",
+      "url": "https://github.com/kodenamekrak/reflectcpp-qpm"
+    },
+    "workspace": {
+      "scripts": {
+        "build": [
+          "pwsh build.ps1"
+        ],
+        "qmod": [
+          "qpm qmod zip"
+        ]
+      },
+      "ndk": "^30.0.16248370",
+      "outBinaries": [
+        "build/libreflectcpp.so"
+      ],
+      "toolchainOut": "toolchain.json"
+    },
+    "qmod": {
+      "template": "mod.template.json",
+      "searchDirs": [
+        "build"
+      ],
+      "includeFiles": [],
+      "id": "reflectcpp"
+    },
+    "dependencies": {},
+    "devDependencies": {},
+    "dependenciesDirectory": "extern",
+    "sharedDirectory": "build/qpm_include",
+    "compileOptions": {
+      "systemIncludes": [
+        "",
+        "rfl/thirdparty"
+      ]
+    }
+  },
+  "restoredDependencies": {},
+  "env": {}
+}

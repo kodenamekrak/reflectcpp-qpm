@@ -30,3 +30,16 @@ SOFTWARE.
 // compilation.
 
 #include "rfl/yaml/Writer.cpp"
+#include "rfl/yaml/read.hpp"
+
+namespace rfl::yaml::detail {
+
+RFL_API Result<YAML::Node> load_yaml(const std::string& _yaml_str) noexcept {
+  try {
+    return YAML::Load(_yaml_str);
+  } catch (const std::exception& e) {
+    return error(e.what());
+  }
+}
+
+}  // namespace rfl::yaml::detail
