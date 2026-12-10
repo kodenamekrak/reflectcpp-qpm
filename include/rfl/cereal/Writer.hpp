@@ -4,6 +4,7 @@
 #include <cereal/archives/portable_binary.hpp>
 #include <cereal/cereal.hpp>
 #include <cereal/types/string.hpp>
+#include <cstddef>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -19,7 +20,8 @@
 namespace rfl::cereal {
 
 /// Writer for Cereal serialization library integration.
-/// Writes data to Cereal's portable binary archive format for cross-platform serialization.
+/// Writes data to Cereal's portable binary archive format for cross-platform
+/// serialization.
 class Writer {
  public:
   using CerealArchive = ::cereal::PortableBinaryOutputArchive;
@@ -40,6 +42,46 @@ class Writer {
   using OutputUnionType = CerealOutputUnion;
   using OutputVarType = CerealOutputVar;
 
+  /// A context for writing a typed map entry's key, then its value.
+  struct OutputMapEntryType {};
+
+  OutputMapEntryType map_entry(OutputMapType*) const { return {}; }
+
+  OutputArrayType add_array_to_map_entry(const size_t _size,
+                                         OutputMapEntryType*) const {
+    return array_as_root(_size);
+  }
+
+  OutputArrayType add_fixed_array_to_map_entry(const size_t _size,
+                                               OutputMapEntryType*) const {
+    return fixed_array_as_root(_size);
+  }
+
+  OutputObjectType add_object_to_map_entry(const size_t _size,
+                                           OutputMapEntryType*) const {
+    return object_as_root(_size);
+  }
+
+  template <class T>
+  OutputVarType add_value_to_map_entry(const T& _var,
+                                       OutputMapEntryType*) const {
+    add_value(_var);
+    return OutputVarType{};
+  }
+
+  OutputVarType add_null_to_map_entry(OutputMapEntryType*) const {
+    return null_as_root();
+  }
+
+  OutputMapType add_map_to_map_entry(const size_t _size,
+                                     OutputMapEntryType*) const {
+    return map_as_root(_size);
+  }
+
+  OutputUnionType add_union_to_map_entry(OutputMapEntryType*) const {
+    return union_as_root();
+  }
+
   /// Constructs a Writer with a Cereal output archive.
   /// @param _archive Pointer to the Cereal output archive to write to
   Writer(CerealArchive* _archive);
@@ -51,6 +93,36 @@ class Writer {
   /// @param _size The number of elements in the array
   /// @return An OutputArrayType
   OutputArrayType array_as_root(const size_t _size) const;
+
+  /// Fixed-size arrays store only their elements; parent metadata is retained.
+  OutputArrayType fixed_array_as_root(const size_t /*_size*/) const {
+    return OutputArrayType{};
+  }
+
+  OutputArrayType add_fixed_array_to_array(const size_t /*_size*/,
+                                           OutputArrayType* /*_parent*/) const {
+    return OutputArrayType{};
+  }
+
+  OutputArrayType add_fixed_array_to_object(
+      const std::string_view& /*_name*/, const size_t /*_size*/,
+      OutputObjectType* /*_parent*/) const {
+    return OutputArrayType{};
+  }
+
+  OutputArrayType add_fixed_array_to_map(const std::string_view& _name,
+                                         const size_t /*_size*/,
+                                         OutputMapType* /*_parent*/) const {
+    add_string_view(_name);
+    return OutputArrayType{};
+  }
+
+  OutputArrayType add_fixed_array_to_union(const size_t _index,
+                                           const size_t /*_size*/,
+                                           OutputUnionType* /*_parent*/) const {
+    (*archive_)(_index);
+    return OutputArrayType{};
+  }
 
   /// Creates a map as the root element.
   /// Writes the size tag to the archive first.
@@ -175,6 +247,15 @@ class Writer {
   void end_map(OutputMapType* _map) const noexcept;
 
   void end_object(OutputObjectType* _obj) const noexcept;
+
+  template <class T>
+  void write_array_data(const T* _data, const std::size_t _size) const {
+    if (_size != 0) {
+      // A pointer value preserves the element width in Cereal BinaryData.
+      (*archive_)(::cereal::binary_data(static_cast<const T*>(_data),
+                                        _size * sizeof(T)));
+    }
+  }
 
  private:
   void add_string_view(const std::string_view& _str) const;

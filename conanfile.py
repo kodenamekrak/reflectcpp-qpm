@@ -18,7 +18,7 @@ class ReflectCppConan(ConanFile):
     description = "C++-20 library for fast serialization, deserialization and validation using reflection"
     license = "MIT"
     url = "https://github.com/conan-io/conan-center-index"
-    homepage = "https://github.com/getml/reflect-cpp"
+    homepage = "https://github.com/munich-data-engineering/reflect-cpp"
     topics = (
         "reflection",
         "serialization",
@@ -80,6 +80,7 @@ class ReflectCppConan(ConanFile):
 
     def requirements(self):
         self.requires("ctre/3.9.0", transitive_headers=True)
+        self.requires("enchantum/0.5.0", transitive_headers=True)
         self.requires("yyjson/0.10.0", transitive_headers=True)
         if self.options.with_boost_serialization:
             self.requires("boost/1.90.0", transitive_headers=True)

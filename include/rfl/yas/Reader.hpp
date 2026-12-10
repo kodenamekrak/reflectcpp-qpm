@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <yas/binary_iarchive.hpp>
 #include <yas/mem_streams.hpp>
 #include <yas/std_types.hpp>
@@ -13,6 +14,7 @@
 #include "../Result.hpp"
 #include "../always_false.hpp"
 #include "../internal/is_literal.hpp"
+#include "../parsing/read_array_elements.hpp"
 #include "../parsing/schemaful/IsSchemafulReader.hpp"
 
 namespace rfl::yas {
@@ -118,39 +120,43 @@ struct Reader {
   std::optional<Error> read_array(const ArrayReader& _array_reader,
                                   const InputArrayType& _arr) const noexcept {
     try {
-      std::size_t size;
+      size_t size;
       (*_arr.ar) & size;
-      for (std::size_t i = 0; i < size; ++i) {
-        const auto err = _array_reader.read(InputVarType{_arr.ar});
-        if (err) {
-          return err;
-        }
-      }
-      return std::nullopt;
+      return parsing::read_array_elements(_array_reader, InputVarType{_arr.ar},
+                                          size);
     } catch (std::exception& e) {
       return Error(std::string("yas array read error: ") + e.what());
     }
   }
 
-  /// @brief Reads a map from the archive using the provided MapReader.
-  /// @tparam MapReader The type responsible for reading map entries.
-  /// @param _map_reader The reader instance for map entries.
-  /// @param _map The input map type containing the archive pointer.
-  /// @return std::nullopt on success, or an Error if reading fails.
-  template <class MapReader>
-  std::optional<Error> read_map(const MapReader& _map_reader,
-                                const InputMapType& _map) const noexcept {
+  /// Reads exactly the compile-time extent without consuming a length prefix.
+  template <size_t _size, class ArrayReader>
+  std::optional<Error> read_fixed_array(
+      const ArrayReader& _array_reader,
+      const InputVarType& _var) const noexcept {
     try {
-      std::size_t size;
+      return parsing::read_array_elements(_array_reader, _var, _size);
+    } catch (std::exception& e) {
+      return Error(std::string("yas array read error: ") + e.what());
+    }
+  }
+
+  /// Reads keys and values directly from the archive in sequence.
+  template <class MapReader>
+  std::optional<Error> read_typed_map(const MapReader& _reader,
+                                      const InputMapType& _map) const noexcept {
+    try {
+      size_t size;
       (*_map.ar) & size;
-      for (std::size_t i = 0; i < size; ++i) {
-        std::string key;
-        (*_map.ar) & key;
-        _map_reader.read(std::string_view(key), InputVarType{_map.ar});
+      for (size_t i = 0; i < size; ++i) {
+        const auto var = InputVarType{_map.ar};
+        if (const auto err = _reader.read(var, var)) {
+          return err;
+        }
       }
       return std::nullopt;
-    } catch (std::exception& e) {
-      return Error(std::string("yas map read error: ") + e.what());
+    } catch (const std::exception& e) {
+      return Error(e.what());
     }
   }
 
@@ -163,9 +169,11 @@ struct Reader {
   std::optional<Error> read_object(const ObjectReader& _object_reader,
                                    const InputObjectType& _obj) const noexcept {
     try {
-      for (std::size_t i = 0; i < ObjectReader::size(); ++i) {
-        _object_reader.read(i, InputVarType{_obj.ar});
-      }
+      [&]<int... Is>(std::integer_sequence<int, Is...>) {
+        (_object_reader.read(std::integral_constant<int, Is>{},
+                             InputVarType{_obj.ar}),
+         ...);
+      }(std::make_integer_sequence<int, ObjectReader::size()>{});
       return std::nullopt;
     } catch (std::exception& e) {
       return Error(std::string("yas object read error: ") + e.what());

@@ -5,15 +5,19 @@
 #include <cereal/cereal.hpp>
 #include <cereal/types/string.hpp>
 #include <exception>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <type_traits>
+#include <utility>
 
 #include "../Bytestring.hpp"
 #include "../Result.hpp"
 #include "../Vectorstring.hpp"
 #include "../always_false.hpp"
+#include "../internal/always_inline.hpp"
 #include "../internal/is_literal.hpp"
+#include "../parsing/read_array_elements.hpp"
 #include "../parsing/schemaful/IsSchemafulReader.hpp"
 
 namespace rfl::cereal {
@@ -63,7 +67,8 @@ struct Reader {
   /// @param _var The Cereal archive variable containing the value
   /// @return A Result containing the converted value or an error
   template <class T>
-  rfl::Result<T> to_basic_type(const InputVarType& _var) const noexcept {
+  RFL_ALWAYS_INLINE rfl::Result<T> to_basic_type(
+      const InputVarType& _var) const noexcept {
     try {
       if constexpr (internal::is_literal_v<T>) {
         std::string str;
@@ -126,38 +131,41 @@ struct Reader {
     try {
       size_t size;
       (*_arr.archive_)(::cereal::make_size_tag(size));
-      for (size_t i = 0; i < size; ++i) {
-        const auto err = _array_reader.read(InputVarType{_arr.archive_});
-        if (err) {
-          return err;
-        }
-      }
-      return std::nullopt;
+      return parsing::read_array_elements(_array_reader,
+                                          InputVarType{_arr.archive_}, size);
     } catch (std::exception& e) {
       return Error(std::string("Cereal array read error: ") + e.what());
     }
   }
 
-  /// Reads all key-value pairs from a Cereal map using the provided map reader.
-  /// Keys are stored as strings in the archive.
-  /// @tparam MapReader The type of reader that processes individual map entries
-  /// @param _map_reader The reader object that processes each key-value pair
-  /// @param _map The Cereal map structure
-  /// @return std::nullopt on success, or an Error if reading fails
+  /// Reads exactly the compile-time extent without consuming a length prefix.
+  template <size_t _size, class ArrayReader>
+  std::optional<Error> read_fixed_array(
+      const ArrayReader& _array_reader,
+      const InputVarType& _var) const noexcept {
+    try {
+      return parsing::read_array_elements(_array_reader, _var, _size);
+    } catch (std::exception& e) {
+      return Error(std::string("Cereal array read error: ") + e.what());
+    }
+  }
+
+  /// Reads keys and values directly from the archive in sequence.
   template <class MapReader>
-  std::optional<Error> read_map(const MapReader& _map_reader,
-                                const InputMapType& _map) const noexcept {
+  std::optional<Error> read_typed_map(const MapReader& _reader,
+                                      const InputMapType& _map) const noexcept {
     try {
       size_t size;
       (*_map.archive_)(::cereal::make_size_tag(size));
       for (size_t i = 0; i < size; ++i) {
-        std::string key;
-        (*_map.archive_)(key);
-        _map_reader.read(std::string_view(key), InputVarType{_map.archive_});
+        const auto var = InputVarType{_map.archive_};
+        if (const auto err = _reader.read(var, var)) {
+          return err;
+        }
       }
       return std::nullopt;
-    } catch (std::exception& e) {
-      return Error(std::string("Cereal map read error: ") + e.what());
+    } catch (const std::exception& e) {
+      return Error(e.what());
     }
   }
 
@@ -168,12 +176,14 @@ struct Reader {
   /// @param _obj The Cereal object structure
   /// @return std::nullopt on success, or an Error if reading fails
   template <class ObjectReader>
-  std::optional<Error> read_object(const ObjectReader& _object_reader,
-                                   const InputObjectType& _obj) const noexcept {
+  RFL_ALWAYS_INLINE std::optional<Error> read_object(
+      const ObjectReader& _object_reader,
+      const InputObjectType& _obj) const noexcept {
     try {
-      for (size_t i = 0; i < ObjectReader::size(); ++i) {
-        _object_reader.read(i, InputVarType{_obj.archive_});
-      }
+      [&]<int... Is>(std::integer_sequence<int, Is...>) {
+        (_object_reader.read(std::integral_constant<int, Is>{},
+                             InputVarType{_obj.archive_}), ...);
+      }(std::make_integer_sequence<int, ObjectReader::size()>{});
       return std::nullopt;
     } catch (std::exception& e) {
       return Error(std::string("Cereal object read error: ") + e.what());

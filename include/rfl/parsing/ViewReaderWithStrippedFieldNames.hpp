@@ -6,35 +6,37 @@
 #include <sstream>
 #include <type_traits>
 #include <utility>
-#include <vector>
 
 #include "../Result.hpp"
 #include "../Tuple.hpp"
 #include "../internal/is_array.hpp"
+#include "FieldErrors.hpp"
 #include "Parser_base.hpp"
 
 namespace rfl::parsing {
 
-template <class R, class W, class ViewType, class ProcessorsType>
+template <class R, class W, class _ViewType, class ProcessorsType>
 class ViewReaderWithStrippedFieldNames {
- private:
+ public:
   using InputVarType = typename R::InputVarType;
+  using ViewType = _ViewType;
+
   static constexpr size_t size_ = ViewType::size();
 
- public:
   /**
    * @brief Constructor.
    *
    * @param _r The reader to use.
    * @param _view The view to read into.
    * @param _found A boolean array indicating which fields have been found.
-   * @param _set A boolean array indicating which fields have been successfully set.
-   * @param _errors The vector to collect errors in.
+   * @param _set A boolean array indicating which fields have been successfully
+   * set.
+   * @param _errors The field error collector.
    */
   ViewReaderWithStrippedFieldNames(const R* _r, ViewType* _view,
                                    std::array<bool, size_>* _found,
                                    std::array<bool, size_>* _set,
-                                   std::vector<std::string>* _errors)
+                                   FieldErrors<ProcessorsType>* _errors)
       : i_(0),
         r_(_r),
         view_(_view),
@@ -51,14 +53,14 @@ class ViewReaderWithStrippedFieldNames {
    * @return An optional error.
    */
   std::optional<Error> read(const InputVarType& _var) const {
+    if (should_stop_on_field_error<ProcessorsType>(*errors_)) return std::nullopt;
     if (i_ == size_) {
       std::stringstream stream;
       stream << "Expected a maximum of " << std::to_string(size_)
              << " fields, but got at least one more.";
       return Error(stream.str());
     }
-    assign_to_field_i(*r_, _var, view_, errors_, found_, set_, i_,
-                      std::make_integer_sequence<int, size_>());
+    assign_to_field_i(_var, std::make_integer_sequence<int, size_>());
     ++i_;
     return std::nullopt;
   }
@@ -100,11 +102,18 @@ class ViewReaderWithStrippedFieldNames {
   }
 
   template <int... is>
-  static void assign_to_field_i(const R& _r, const auto& _var, auto* _view,
-                                auto* _errors, auto* _found, auto* _set, int _i,
-                                std::integer_sequence<int, is...>) {
-    (assign_if_field_is_field_i<is>(_r, _var, _view, _errors, _found, _set, _i),
-     ...);
+  void assign_to_field_i(const InputVarType& _var,
+                         std::integer_sequence<int, is...>) const {
+    using ReadField =
+        void (*)(const ViewReaderWithStrippedFieldNames*, const InputVarType&);
+    static constexpr std::array<ReadField, sizeof...(is)> readers{
+        +[](const ViewReaderWithStrippedFieldNames* self,
+            const InputVarType& var) {
+          assign_if_field_is_field_i<is>(*self->r_, var, self->view_,
+                                         self->errors_, self->found_,
+                                         self->set_, is);
+        }...};
+    readers[i_](this, _var);
   }
 
   // TODO: Unnecessary code duplication.
@@ -145,8 +154,8 @@ class ViewReaderWithStrippedFieldNames {
   /// because we have to trigger the destructors manually.
   std::array<bool, size_>* set_;
 
-  /// Collects any errors we may have come across.
-  std::vector<std::string>* errors_;
+  /// Stores field errors according to the selected processor policy.
+  FieldErrors<ProcessorsType>* errors_;
 };
 
 }  // namespace rfl::parsing

@@ -48,7 +48,8 @@ bool is_optional(const parsing::schema::Type& _t) {
       return is_optional(*_v.type_);
 
     } else {
-      return std::is_same_v<T, parsing::schema::Type::Optional>;
+      return std::is_same_v<T, parsing::schema::Type::Optional> ||
+             std::is_same_v<T, parsing::schema::Type::DefaultVal>;
     }
   });
 }
@@ -221,6 +222,17 @@ schema::Type type_to_json_schema_type(const parsing::schema::Type& _type,
       }
       return schema::Type{.value = schema::Type::AnyOf{.anyOf = any_of}};
 
+    } else if constexpr (std::is_same<T, Type::DefaultVal>()) {
+      auto res = type_to_json_schema_type(*_t.type_, _no_required);
+      if (!_t.default_value_.has_value()) {
+        return res;
+      }
+      const auto update_prediction = [&](auto _v) -> schema::Type {
+        _v.annotations.value_.defaultValue = *_t.default_value_;
+        return schema::Type{_v};
+      };
+      return rfl::visit(update_prediction, res.value);
+
     } else if constexpr (std::is_same<T, Type::Deprecated>()) {
       auto res = type_to_json_schema_type(*_t.type_, _no_required);
       const auto update_prediction = [&](auto _v) -> schema::Type {
@@ -276,11 +288,22 @@ schema::Type type_to_json_schema_type(const parsing::schema::Type& _type,
           required.push_back(k);
         }
       }
-      auto additional_properties =
-          _t.additional_properties_
-              ? std::make_shared<schema::Type>(type_to_json_schema_type(
-                    *_t.additional_properties_, _no_required))
-              : std::shared_ptr<schema::Type>();
+      auto additional_properties = rfl::visit(
+          [&](const auto& _a)
+              -> std::optional<
+                  rfl::Variant<std::shared_ptr<schema::Type>, bool>> {
+            using A = std::remove_cvref_t<decltype(_a)>;
+            if constexpr (std::is_same<A, bool>()) {
+              return _a;
+            } else {
+              if (!_a) {
+                return std::nullopt;
+              }
+              return std::make_shared<schema::Type>(
+                  type_to_json_schema_type(*_a, _no_required));
+            }
+          },
+          _t.additional_properties_);
       return schema::Type{.value = schema::Type::Object{
                               .properties = properties,
                               .required = required,

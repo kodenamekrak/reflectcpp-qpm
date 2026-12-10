@@ -1,6 +1,6 @@
 # Benchmarks
 
-reflect-cpp conducts continuuous benchmarking through its [Github Actions](https://github.com/getml/reflect-cpp/actions) pipelines for different compilers, operating systems 
+reflect-cpp conducts continuuous benchmarking through its [Github Actions](https://github.com/munich-data-engineering/reflect-cpp/actions) pipelines for different compilers, operating systems 
 and architectures. Currently, we benchmark the following:
 
 1. How reflect-cpp's JSON parser compares to other JSON libraries for C or C++
@@ -8,7 +8,7 @@ and architectures. Currently, we benchmark the following:
 
 ## Viewing the benchmark results
 
-To view the benchmark results, go to the [Actions tab](https://github.com/getml/reflect-cpp/actions) 
+To view the benchmark results, go to the [Actions tab](https://github.com/munich-data-engineering/reflect-cpp/actions)
 of this Github repository, click on a recent run you are interested in and scroll down to view the summary.
 
 ## Running the benchmark results on your own machine
@@ -36,6 +36,16 @@ to only run some of the benchmarks:
 
 ```
 ./build/benchmarks/all/reflect-cpp-all-format-benchmarks --benchmark_filter=canada_read
+```
+
+The `BM_load_file` cases measure the shared binary and text file loaders with
+1 KiB, 1 MiB, and 32 MiB inputs. Fixture creation and content checks happen before
+timing; timed work includes opening, reading, closing, and destroying the result.
+The files are freshly written and read once for validation, so these measure
+loading with a warm filesystem cache, not cold-storage throughput.
+
+```
+./build/benchmarks/all/reflect-cpp-all-format-benchmarks --benchmark_filter=BM_load_file
 ```
 
 ## Results summary

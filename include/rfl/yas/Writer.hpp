@@ -43,6 +43,45 @@ struct Writer {
     OArchive* ar;
   };
 
+  /// A context for writing a typed map entry's key, then its value.
+  struct OutputMapEntryType {};
+
+  OutputMapEntryType map_entry(OutputMapType*) const { return {}; }
+
+  OutputArrayType add_array_to_map_entry(const size_t _size,
+                                         OutputMapEntryType*) const {
+    return array_as_root(_size);
+  }
+
+  OutputArrayType add_fixed_array_to_map_entry(const size_t _size,
+                                               OutputMapEntryType*) const {
+    return fixed_array_as_root(_size);
+  }
+
+  OutputObjectType add_object_to_map_entry(const size_t _size,
+                                           OutputMapEntryType*) const {
+    return object_as_root(_size);
+  }
+
+  template <class T>
+  OutputVarType add_value_to_map_entry(const T& _var,
+                                       OutputMapEntryType*) const {
+    add_value(_var);
+    return OutputVarType{ar_};
+  }
+
+  OutputVarType add_null_to_map_entry(OutputMapEntryType*) const {
+    return null_as_root();
+  }
+
+  OutputMapType add_map_to_map_entry(const size_t _size,
+                                     OutputMapEntryType*) const {
+    return map_as_root(_size);
+  }
+
+  OutputUnionType add_union_to_map_entry(OutputMapEntryType*) const {
+    return union_as_root();
+  }
   ///
   /// @brief Constructs a Writer with the given output archive pointer.
   /// @param _ar Pointer to the output archive used for serialization.
@@ -54,6 +93,36 @@ struct Writer {
   /// @return OutputArrayType representing the serialized array context.
   OutputArrayType array_as_root(const size_t _size) const noexcept {
     (*ar_) & _size;
+    return OutputArrayType{ar_};
+  }
+
+  /// Fixed-size arrays store only their elements; parent metadata is retained.
+  OutputArrayType fixed_array_as_root(const size_t /*_size*/) const {
+    return OutputArrayType{ar_};
+  }
+
+  OutputArrayType add_fixed_array_to_array(const size_t /*_size*/,
+                                           OutputArrayType* /*_parent*/) const {
+    return OutputArrayType{ar_};
+  }
+
+  OutputArrayType add_fixed_array_to_object(
+      const std::string_view& /*_name*/, const size_t /*_size*/,
+      OutputObjectType* /*_parent*/) const {
+    return OutputArrayType{ar_};
+  }
+
+  OutputArrayType add_fixed_array_to_map(const std::string_view& _name,
+                                         const size_t /*_size*/,
+                                         OutputMapType* /*_parent*/) const {
+    add_string_view(_name);
+    return OutputArrayType{ar_};
+  }
+
+  OutputArrayType add_fixed_array_to_union(const size_t _index,
+                                           const size_t /*_size*/,
+                                           OutputUnionType* /*_parent*/) const {
+    (*ar_) & _index;
     return OutputArrayType{ar_};
   }
 

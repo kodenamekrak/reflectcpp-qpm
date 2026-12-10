@@ -3,7 +3,20 @@
 
 #include <cstddef>
 #include <exception>
+// Silence a -Wmaybe-uninitialized false positive in jsoncons
+// (utility/bigint.hpp).
+#ifdef __GNUC__
+#ifndef __clang__
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#endif
+#endif
 #include <jsoncons/json.hpp>
+#ifdef __GNUC__
+#ifndef __clang__
+#pragma GCC diagnostic pop
+#endif
+#endif
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -135,6 +148,11 @@ class Reader {
   template <class ArrayReader>
   std::optional<Error> read_array(const ArrayReader& _array_reader,
                                   const InputArrayType& _arr) const noexcept {
+    if constexpr (requires { _array_reader.reserve(_arr.val_->size()); }) {
+      if (const auto err = _array_reader.reserve(_arr.val_->size())) {
+        return err;
+      }
+    }
     for (auto& val : _arr.val_->array_range()) {
       const auto err = _array_reader.read(InputVarType{&val});
       if (err) {

@@ -1,6 +1,7 @@
 #ifndef RFL_BOOST_SERIALIZATION_WRITER_HPP_
 #define RFL_BOOST_SERIALIZATION_WRITER_HPP_
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -30,6 +31,46 @@ class Writer {
   using OutputUnionType = BoostOutputUnion;
   using OutputVarType = BoostOutputVar;
 
+  /// A context for writing a typed map entry's key, then its value.
+  struct OutputMapEntryType {};
+
+  OutputMapEntryType map_entry(OutputMapType*) const { return {}; }
+
+  OutputArrayType add_array_to_map_entry(const size_t _size,
+                                         OutputMapEntryType*) const {
+    return array_as_root(_size);
+  }
+
+  OutputArrayType add_fixed_array_to_map_entry(const size_t _size,
+                                               OutputMapEntryType*) const {
+    return fixed_array_as_root(_size);
+  }
+
+  OutputObjectType add_object_to_map_entry(const size_t _size,
+                                           OutputMapEntryType*) const {
+    return object_as_root(_size);
+  }
+
+  template <class T>
+  OutputVarType add_value_to_map_entry(const T& _var,
+                                       OutputMapEntryType*) const {
+    new_value(_var);
+    return OutputVarType{};
+  }
+
+  OutputVarType add_null_to_map_entry(OutputMapEntryType*) const {
+    return null_as_root();
+  }
+
+  OutputMapType add_map_to_map_entry(const size_t _size,
+                                     OutputMapEntryType*) const {
+    return map_as_root(_size);
+  }
+
+  OutputUnionType add_union_to_map_entry(OutputMapEntryType*) const {
+    return union_as_root();
+  }
+
   /// Constructs a Writer with a Boost output archive.
   /// @param _ar Pointer to the Boost output archive to write to
   Writer(OArchive* _ar) : ar_(_ar) {}
@@ -42,6 +83,36 @@ class Writer {
   /// @return An OutputArrayType
   OutputArrayType array_as_root(const size_t _size) const {
     write_size(_size);
+    return OutputArrayType{};
+  }
+
+  /// Fixed-size arrays store only their elements; parent metadata is retained.
+  OutputArrayType fixed_array_as_root(const size_t /*_size*/) const {
+    return OutputArrayType{};
+  }
+
+  OutputArrayType add_fixed_array_to_array(const size_t /*_size*/,
+                                           OutputArrayType* /*_parent*/) const {
+    return OutputArrayType{};
+  }
+
+  OutputArrayType add_fixed_array_to_object(
+      const std::string_view& /*_name*/, const size_t /*_size*/,
+      OutputObjectType* /*_parent*/) const {
+    return OutputArrayType{};
+  }
+
+  OutputArrayType add_fixed_array_to_map(const std::string_view& _name,
+                                         const size_t /*_size*/,
+                                         OutputMapType* /*_parent*/) const {
+    write_key(_name);
+    return OutputArrayType{};
+  }
+
+  OutputArrayType add_fixed_array_to_union(const size_t _index,
+                                           const size_t /*_size*/,
+                                           OutputUnionType* /*_parent*/) const {
+    write_index(_index);
     return OutputArrayType{};
   }
 
@@ -254,6 +325,13 @@ class Writer {
   /// @param _obj Pointer to the object (unused)
   void end_object(OutputObjectType* /*_obj*/) const {}
 
+  template <class T>
+  void write_array_data(const T* _data, const std::size_t _size) const {
+    if (_size != 0) {
+      ar_->save_binary(_data, _size * sizeof(T));
+    }
+  }
+
  private:
   void write_size(const size_t _size) const {
     *ar_ << static_cast<std::uint64_t>(_size);
@@ -270,20 +348,10 @@ class Writer {
   template <class T>
   void new_value(const T& _var) const {
     using Type = std::remove_cvref_t<T>;
-    if constexpr (std::is_same<Type, std::string>()) {
-      *ar_ << _var;
-    } else if constexpr (std::is_same<Type, bool>()) {
-      *ar_ << _var;
-    } else if constexpr (std::is_floating_point<Type>()) {
-      *ar_ << static_cast<double>(_var);
-    } else if constexpr (std::is_unsigned<Type>()) {
-      *ar_ << static_cast<std::uint64_t>(_var);
-    } else if constexpr (std::is_integral<Type>()) {
-      *ar_ << static_cast<std::int64_t>(_var);
-    } else if constexpr (internal::is_literal_v<Type>) {
+    if constexpr (internal::is_literal_v<Type>) {
       *ar_ << static_cast<std::int64_t>(_var.value());
     } else {
-      static_assert(rfl::always_false_v<T>, "Unsupported type.");
+      *ar_ << _var;
     }
   }
 
